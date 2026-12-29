@@ -23,3 +23,9 @@ What sets it apart: find the dev servers you forgot to stop.
 - Each project row shows how long the process has been running: `5m`, `2h`, `51d`.
 - Project servers running for more than 3 days move to a "Forgotten" section with one "Stop All" button. It sends SIGTERM only; a stubborn process gets its own "Force Quit". Claude Code sessions (`claude`) are never listed as forgotten.
 - Ports published by OrbStack or Docker Desktop show the container: `project · service` from the Compose labels, otherwise the container name. Read from the Docker socket, only when such a port is listed, giving up after 0.3 seconds. Containers have no ✕.
+
+## CPU and memory (requested 2026-12-29)
+
+- Project rows show CPU (percent of one core) and memory (physical footprint, as in Activity Monitor), summed over the server and its descendants. A descendant that has its own row counts there instead.
+- Measured every second while the menu is open, never while it is closed. CPU appears after the first second, because it needs two measurements.
+- Services and containers do not show it: one process often stands behind many of those rows.

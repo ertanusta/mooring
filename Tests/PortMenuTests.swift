@@ -106,4 +106,17 @@ struct PortMenuTests {
         #expect(header == nil)
         #expect(recent.isRunning)
     }
+
+    @Test func showsMemoryAtOnceAndCPUWhileOpen() throws {
+        let (p, id) = try spawn("echo ok; while :; do :; done")
+        defer { cleanUp(p) }
+        show([row(3000, targets: [id])])
+        ports.menuWillOpen(ports.menu)
+        #expect(texts(view(3000)).contains { $0.hasSuffix(" MB") })
+        #expect(!texts(view(3000)).contains { $0.hasSuffix("%") })
+        #expect(wait { texts(view(3000)).contains { $0.hasSuffix("%") && $0 != "0%" } })
+        ports.menuDidClose(ports.menu)
+        show([row(3000, targets: [id])])
+        #expect(!texts(view(3000)).contains { $0.hasSuffix("%") }) // an old measurement is not shown again
+    }
 }

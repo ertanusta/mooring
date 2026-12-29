@@ -9,6 +9,9 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var shown: [Entry] = []
     private var stopper = Stopper()
     private var timer: Timer?
+    private var usageTimer: Timer?
+    private var meter = UsageMeter()
+    private var usage: [ProcessID: Usage] = [:]
 
     private let currentRows: () -> [PortRow]
     private let openURL: (URL) -> Void
@@ -29,9 +32,40 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         rebuild(with: scan())
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) { rebuild(with: scan()) }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        meter = UsageMeter()
+        rebuild(with: scan())
+        measureUsage()
+    }
 
-    func menuWillOpen(_ menu: NSMenu) { watchIfStopping() }
+    func menuWillOpen(_ menu: NSMenu) {
+        watchIfStopping()
+        usageTimer?.invalidate()
+        usageTimer = every(1) { $0.measureUsage() }
+    }
+
+    /// Runs on the common modes, which include the one an open menu uses.
+    private func every(_ seconds: TimeInterval, _ action: @escaping @MainActor (PortMenu) -> Void) -> Timer {
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { action(self) } }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+
+    private func measureUsage() {
+        usage = meter.measure(Set(shown.filter { $0.row.project != nil }.flatMap(\.row.targets)))
+        showUsage()
+    }
+
+    private func showUsage() {
+        for case let view as RowView in menu.items.map(\.view) {
+            let parts = view.row.targets.compactMap { usage[$0] }
+            view.usage = parts.dropFirst().reduce(parts.first) { sum, part in
+                Usage(memory: sum!.memory + part.memory, cpu: sum!.cpu.flatMap { a in part.cpu.map { a + $0 } })
+            }
+        }
+    }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) { highlight(item) }
 
@@ -43,6 +77,8 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         highlight(nil)
         timer?.invalidate()
         timer = nil
+        usageTimer?.invalidate()
+        usageTimer = nil
     }
 
     private func scan() -> [Entry] {
@@ -117,7 +153,10 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refresh() {
         let entries = scan()
-        if entries != shown { rebuild(with: entries) }
+        if entries != shown {
+            rebuild(with: entries)
+            showUsage()
+        }
         watchIfStopping()
     }
 
@@ -125,11 +164,7 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func watchIfStopping() {
         let stopping = shown.contains { $0.state != .running }
         if stopping, timer == nil {
-            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
+            timer = every(0.5) { $0.refresh() }
         } else if !stopping {
             timer?.invalidate()
             timer = nil

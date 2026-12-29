@@ -2,7 +2,7 @@ import AppKit
 
 /// A menu row with its own ✕, which a plain NSMenuItem cannot have.
 final class RowView: NSView {
-    static let width: CGFloat = 380
+    static let width: CGFloat = 480
 
     private let open: () -> Void
     private let stop: () -> Void
@@ -10,10 +10,22 @@ final class RowView: NSView {
     var highlighted = false { didSet { needsDisplay = true; updateColors() } }
     private let labels: [(field: NSTextField, color: NSColor)]
     private var button: NSButton?
+    let row: PortRow
+    /// What the server and the processes it started use now.
+    var usage: Usage? {
+        didSet {
+            guard showsUsage else { return }
+            labels[4].field.stringValue = usage?.cpuText ?? ""
+            labels[5].field.stringValue = usage?.memoryText ?? ""
+        }
+    }
+    private let showsUsage: Bool
 
     init(row: PortRow, state: StopState, open: @escaping () -> Void, stop: @escaping () -> Void) {
+        self.row = row
         self.open = open
         self.stop = stop
+        showsUsage = row.project != nil && state != .needsForce
         let isProject = row.project != nil
         let hasProcess = isProject || row.container != nil
         let size = NSFont.menuFont(ofSize: 0).pointSize
@@ -26,21 +38,23 @@ final class RowView: NSView {
             return (field, color)
         }
         let main: NSColor = isProject ? .labelColor : .secondaryLabelColor
-        let faint: NSColor = isProject ? .secondaryLabelColor : .secondaryLabelColor
+        let faint = NSColor.secondaryLabelColor
         let force = state == .needsForce
         labels = [
             label(String(row.port), .monospacedDigitSystemFont(ofSize: size, weight: .regular), faint, x: 14, width: 48),
             label(row.project ?? row.container ?? row.processName, .systemFont(ofSize: size, weight: isProject ? .medium : .regular),
-                  main, x: 66, width: hasProcess ? 176 : 290),
+                  main, x: 66, width: isProject ? 160 : hasProcess ? 224 : 390),
             label(!hasProcess || force ? "" : state == .stopping ? "stopping…" : row.processName,
-                  .systemFont(ofSize: size - 1), faint, x: 248, width: 66),
+                  .systemFont(ofSize: size - 1), faint, x: isProject ? 230 : 294, width: isProject ? 74 : 120),
             label(isProject && !force ? Age.text(since: row.started, now: Date()) : "",
-                  .monospacedDigitSystemFont(ofSize: size - 1, weight: .regular), faint, x: 314, width: 32),
+                  .monospacedDigitSystemFont(ofSize: size - 1, weight: .regular), faint, x: 410, width: 36),
+            label("", .monospacedDigitSystemFont(ofSize: size - 1, weight: .regular), faint, x: 304, width: 44),
+            label("", .monospacedDigitSystemFont(ofSize: size - 1, weight: .regular), faint, x: 348, width: 62),
         ]
         super.init(frame: NSRect(x: 0, y: 0, width: RowView.width, height: 24))
         autoresizingMask = .width
         labels.forEach { addSubview($0.field) }
-        labels[3].field.alignment = .right
+        labels[3...].forEach { $0.field.alignment = .right }
 
         if isProject, state != .stopping {
             let button = NSButton(title: force ? "Force Quit" : "", target: self, action: #selector(stopClicked))
@@ -49,11 +63,11 @@ final class RowView: NSView {
                 button.font = .systemFont(ofSize: size - 1, weight: .medium)
                 button.contentTintColor = .systemRed
                 button.alignment = .right
-                button.frame = NSRect(x: 264, y: 2, width: 100, height: 20)
+                button.frame = NSRect(x: 364, y: 2, width: 100, height: 20)
             } else {
                 button.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?
                     .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-                button.frame = NSRect(x: 348, y: 2, width: 22, height: 20)
+                button.frame = NSRect(x: 448, y: 2, width: 22, height: 20)
             }
             button.autoresizingMask = .minXMargin
             let title = "\(force ? "Force quit" : "Stop") \(row.processName) on port \(row.port)"
@@ -110,7 +124,7 @@ final class HeaderView: NSView {
         button.font = font
         button.contentTintColor = .controlAccentColor
         button.alignment = .right
-        button.frame = NSRect(x: 264, y: 1, width: 100, height: 19)
+        button.frame = NSRect(x: 364, y: 1, width: 100, height: 19)
         button.autoresizingMask = .minXMargin
         addSubview(button)
     }

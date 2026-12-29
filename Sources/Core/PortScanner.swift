@@ -19,10 +19,21 @@ struct Listener {
 /// Reads listening TCP sockets straight from the kernel with libproc, without running lsof.
 /// Without root, macOS only answers for the current user's processes.
 enum PortScanner {
-    static func scan() -> [Listener] {
+    static func scan() -> [Listener] { pids().flatMap(listeners) }
+
+    /// The current user's processes, with their parents.
+    static func processes() -> [pid_t: (id: ProcessID, parent: pid_t)] {
+        var result: [pid_t: (id: ProcessID, parent: pid_t)] = [:]
+        for pid in pids() {
+            if let info = info(of: pid) { result[pid] = (identity(pid, info), pid_t(info.pbi_ppid)) }
+        }
+        return result
+    }
+
+    private static func pids() -> [pid_t] {
         var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
-        return pids.prefix(max(0, Int(count))).filter { $0 > 0 }.flatMap(listeners)
+        return pids.prefix(max(0, Int(count))).filter { $0 > 0 }
     }
 
     static func identity(of pid: pid_t) -> ProcessID? { info(of: pid).map { identity(pid, $0) } }

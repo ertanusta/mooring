@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/<name>.app for Apple silicon and Intel, signed ad hoc.
+# Builds dist/Mooring.app (Apple silicon + Intel, signed ad hoc) and the installer dist/Mooring-<version>.dmg.
 set -e
 cd "$(dirname "$0")/.."
 NAME=Mooring
@@ -34,4 +34,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"
-echo "$app"
+
+# To install, drag the app onto the Applications folder.
+dmg="dist/$NAME-$VERSION.dmg"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+ditto "$app" "$stage/$NAME.app"
+ln -s /Applications "$stage/Applications"
+hdiutil create -quiet -ov -volname "$NAME $VERSION" -srcfolder "$stage" -format UDZO "$dmg"
+echo "Ready: $app and $dmg"

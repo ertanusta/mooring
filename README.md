@@ -14,17 +14,29 @@
 
 It lists TCP ports of your own user's processes. macOS hides other users' processes, such as those run by root.
 
+## Install
+
+You need macOS 13 or later.
+
+1. Download the DMG from the [latest release](https://github.com/ertanusta/mooring/releases/latest).
+2. Open it and drag Mooring onto Applications.
+3. Open Mooring. macOS blocks it the first time because the app is not notarized by Apple: go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+Mooring has no Dock icon. Look for the bollard near the clock.
+
 ## Build
 
-Needs macOS 13 or later and the Xcode Command Line Tools.
+You need the Xcode Command Line Tools.
 
 ```sh
 scripts/test.sh    # run the tests
-scripts/build.sh   # build dist/Mooring.app
+scripts/build.sh   # build dist/Mooring.app and the DMG
 swift scripts/icon.swift   # redraw the icon
 ```
 
 `Mooring.app/Contents/MacOS/Mooring --list` prints the same list in the terminal.
+
+To publish a version, raise `VERSION` in `scripts/build.sh`, commit, and run `scripts/release.sh "What changed"`. It tags the commit and uploads the DMG.
 
 ## License
 

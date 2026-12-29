@@ -33,14 +33,14 @@ struct ForgottenTests {
 
 struct ContainersTests {
     let json = Data("""
-    [{"Names":["/game-postgres-1"],"Labels":{"com.docker.compose.project":"game","com.docker.compose.service":"postgres"},
+    [{"Names":["/shop-postgres-1"],"Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"postgres"},
       "Ports":[{"IP":"0.0.0.0","PrivatePort":5432,"PublicPort":5432,"Type":"tcp"},{"IP":"::","PrivatePort":5432,"PublicPort":5432,"Type":"tcp"},
                {"PrivatePort":9000,"Type":"tcp"},{"PrivatePort":53,"PublicPort":5353,"Type":"udp"}]},
      {"Names":["/mailpit"],"Labels":null,"Ports":[{"PrivatePort":8025,"PublicPort":8025,"Type":"tcp"}]}]
     """.utf8)
 
     @Test func readsComposeAndPlainNames() {
-        #expect(Containers.names(fromJSON: json) == [5432: "game · postgres", 8025: "mailpit"])
+        #expect(Containers.names(fromJSON: json) == [5432: "shop · postgres", 8025: "mailpit"])
     }
     @Test func ignoresUnexpectedAnswers() {
         #expect(Containers.names(fromJSON: Data("{\"message\":\"error\"}".utf8)).isEmpty)
@@ -60,9 +60,9 @@ struct ContainersTests {
         let orb = "/Applications/OrbStack.app/Contents/MacOS/OrbStack"
         let rows = PortRow.rows(from: [listener(80, pid: 1, exe: "/usr/sbin/httpd", cwd: "/"), listener(5432, pid: 2, exe: orb, cwd: "/"),
                                        listener(8025, pid: 3), listener(32222, pid: 2, exe: orb, cwd: "/")], home: "/Users/me")
-            .namingContainers { [5432: "game · postgres", 8025: "mailpit", 80: "x"] }
+            .namingContainers { [5432: "shop · postgres", 8025: "mailpit", 80: "x"] }
         #expect(rows.map(\.port) == [8025, 5432, 80, 32222])
-        #expect(rows.map(\.container) == [nil, "game · postgres", nil, nil])
+        #expect(rows.map(\.container) == [nil, "shop · postgres", nil, nil])
     }
     @Test func doesNotAskDockerWithoutDockerRows() {
         _ = PortRow.rows(from: [listener(3000, pid: 1)], home: "/Users/me").namingContainers {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiles Sources/Core with the tests and runs them. Needs only the Command Line Tools.
+# Compiles the app (without main.swift) with the tests and runs them. Needs only the Command Line Tools.
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p build
@@ -11,5 +11,5 @@ esac
 plugins="$(dirname "$(dirname "$(xcrun -f swiftc)")")/lib/swift/host/plugins/testing"
 swiftc -swift-version 6 -parse-as-library -F "$fw" -plugin-path "$plugins" \
   -Xlinker -rpath -Xlinker "$fw" -Xlinker -rpath -Xlinker "$lib" \
-  Sources/Core/*.swift Tests/*.swift -o build/tests
+  Sources/Core/*.swift $(ls Sources/App/*.swift | grep -v main.swift) Tests/*.swift -o build/tests
 exec build/tests "$@"

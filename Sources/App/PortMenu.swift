@@ -5,19 +5,23 @@ import ServiceManagement
 @MainActor
 final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let menu = NSMenu()
+    let menu = NSMenu()
     private var shown: [Entry] = []
     private var stopper = Stopper()
     private var timer: Timer?
 
     private let currentRows: () -> [PortRow]
+    private let openURL: (URL) -> Void
 
     private struct Entry: Equatable { let row: PortRow, state: StopState, forgotten: Bool }
 
-    init(rows: @escaping () -> [PortRow]) { currentRows = rows }
+    init(rows: @escaping () -> [PortRow], openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+        currentRows = rows
+        self.openURL = openURL
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem.button?.image = NSImage(systemSymbolName: "bolt.horizontal", accessibilityDescription: "Ports")
+        statusItem.button?.image = .bollard()
         statusItem.button?.imagePosition = .imageLeading
         menu.delegate = self
         menu.autoenablesItems = false
@@ -92,7 +96,7 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.view = RowView(row: row, state: entry.state,
                             open: { [weak self] in
                                 self?.menu.cancelTracking()
-                                NSWorkspace.shared.open(row.url)
+                                self?.openURL(row.url)
                             },
                             stop: { [weak self] in self?.stop([entry]) })
         return item

@@ -1,6 +1,8 @@
-# Mooring
+<p align="center"><img src="assets/icon.png" width="128" alt="Mooring icon"></p>
 
-Find the dev servers you forgot to stop, from the macOS menu bar.
+<h1 align="center">Mooring</h1>
+
+<p align="center">Find the dev servers you forgot to stop, from the macOS menu bar.</p>
 
 - **Projects first.** Each row shows the port, the project folder, the program and how long it has been running.
 - **Forgotten servers.** Anything running for more than 3 days gets its own section, and one click stops them all. Claude Code sessions are left out.
@@ -19,6 +21,7 @@ Needs macOS 13 or later and the Xcode Command Line Tools.
 ```sh
 scripts/test.sh    # run the tests
 scripts/build.sh   # build dist/Mooring.app
+swift scripts/icon.swift   # redraw the icon
 ```
 
 `Mooring.app/Contents/MacOS/Mooring --list` prints the same list in the terminal.

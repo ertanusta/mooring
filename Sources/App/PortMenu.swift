@@ -25,7 +25,14 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) { watchIfStopping() }
 
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) { highlight(item) }
+
+    private func highlight(_ item: NSMenuItem?) {
+        for other in menu.items { (other.view as? RowView)?.highlighted = other === item }
+    }
+
     func menuDidClose(_ menu: NSMenu) {
+        highlight(nil)
         timer?.invalidate()
         timer = nil
     }

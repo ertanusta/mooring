@@ -4,7 +4,8 @@ import AppKit
 final class RowView: NSView {
     private let open: () -> Void
     private let stop: () -> Void
-    private var hovered = false { didSet { needsDisplay = true; updateColors() } }
+    /// Set by the menu, which highlights one item at a time. Mouse-exit events can go missing while a menu is open.
+    var highlighted = false { didSet { needsDisplay = true; updateColors() } }
     private let labels: [(field: NSTextField, color: NSColor)]
     private var button: NSButton?
 
@@ -61,25 +62,22 @@ final class RowView: NSView {
         setAccessibilityRole(.button)
         setAccessibilityLabel("Port \(row.port), \(row.project ?? row.processName)")
         updateColors()
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private func updateColors() {
-        for (field, color) in labels { field.textColor = hovered ? .selectedMenuItemTextColor : color }
-        if button?.title == "" { button?.contentTintColor = hovered ? .selectedMenuItemTextColor : .secondaryLabelColor }
-        else { button?.contentTintColor = hovered ? .selectedMenuItemTextColor : .systemRed }
+        for (field, color) in labels { field.textColor = highlighted ? .selectedMenuItemTextColor : color }
+        if button?.title == "" { button?.contentTintColor = highlighted ? .selectedMenuItemTextColor : .secondaryLabelColor }
+        else { button?.contentTintColor = highlighted ? .selectedMenuItemTextColor : .systemRed }
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard hovered else { return }
+        guard highlighted else { return }
         NSColor.selectedContentBackgroundColor.setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 5, yRadius: 5).fill()
     }
 
-    override func mouseEntered(with event: NSEvent) { hovered = true }
-    override func mouseExited(with event: NSEvent) { hovered = false }
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { open() }
     }

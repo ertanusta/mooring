@@ -10,7 +10,11 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var stopper = Stopper()
     private var timer: Timer?
 
-    private struct Entry: Equatable { let row: PortRow, state: StopState }
+    private let currentRows: () -> [PortRow]
+
+    private struct Entry: Equatable { let row: PortRow, state: StopState, forgotten: Bool }
+
+    init(rows: @escaping () -> [PortRow]) { currentRows = rows }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem.button?.image = NSImage(systemSymbolName: "bolt.horizontal", accessibilityDescription: "Ports")
@@ -39,8 +43,8 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func scan() -> [Entry] {
         let now = Date()
-        return PortRow.rows(from: PortScanner.scan(), home: home).map {
-            Entry(row: $0, state: stopper.state(of: $0.targets, now: now))
+        return currentRows().map {
+            Entry(row: $0, state: stopper.state(of: $0.targets, now: now), forgotten: $0.isForgotten(now: now))
         }
     }
 
@@ -52,7 +56,19 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.removeAllItems()
         if projects.isEmpty { menu.addItem(note("No projects are listening")) }
-        projects.forEach { menu.addItem(item(for: $0)) }
+        projects.filter { !$0.forgotten }.forEach { menu.addItem(item(for: $0)) }
+
+        let forgotten = projects.filter(\.forgotten)
+        if !forgotten.isEmpty {
+            if forgotten.count < projects.count { menu.addItem(.separator()) }
+            let header = NSMenuItem()
+            header.isEnabled = false
+            let running = forgotten.filter { $0.state == .running }
+            header.view = HeaderView(title: "Forgotten", action: "Stop All",
+                                     run: running.isEmpty ? nil : { [weak self] in self?.stop(running) })
+            menu.addItem(header)
+            forgotten.forEach { menu.addItem(item(for: $0)) }
+        }
         if !others.isEmpty { menu.addItem(.separator()) }
         others.forEach { menu.addItem(item(for: $0)) }
 
@@ -78,14 +94,18 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 self?.menu.cancelTracking()
                                 NSWorkspace.shared.open(row.url)
                             },
-                            stop: { [weak self] in self?.stop(entry) })
+                            stop: { [weak self] in self?.stop([entry]) })
         return item
     }
 
-    private func stop(_ entry: Entry) {
-        let sent = entry.state == .needsForce
-            ? stopper.forceQuit(entry.row.targets)
-            : stopper.stop(entry.row.targets, now: Date())
+    private func stop(_ entries: [Entry]) {
+        var sent = true
+        for entry in entries {
+            let ok = entry.state == .needsForce
+                ? stopper.forceQuit(entry.row.targets)
+                : stopper.stop(entry.row.targets, now: Date())
+            sent = sent && ok
+        }
         if !sent { NSSound.beep() }
         // Not now: rebuilding removes the button whose click is still being handled.
         RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { self.refresh() } }

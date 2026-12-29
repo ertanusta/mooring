@@ -2,8 +2,8 @@
 # Builds dist/<name>.app for Apple silicon and Intel, signed ad hoc.
 set -e
 cd "$(dirname "$0")/.."
-NAME=Portly
-ID=com.ertanusta.portly
+NAME=Mooring
+ID=com.ertanusta.mooring
 VERSION=0.1.0
 
 app="dist/$NAME.app"

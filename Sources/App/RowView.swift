@@ -2,6 +2,8 @@ import AppKit
 
 /// A menu row with its own ✕, which a plain NSMenuItem cannot have.
 final class RowView: NSView {
+    static let width: CGFloat = 380
+
     private let open: () -> Void
     private let stop: () -> Void
     /// Set by the menu, which highlights one item at a time. Mouse-exit events can go missing while a menu is open.
@@ -13,6 +15,7 @@ final class RowView: NSView {
         self.open = open
         self.stop = stop
         let isProject = row.project != nil
+        let hasProcess = isProject || row.container != nil
         let size = NSFont.menuFont(ofSize: 0).pointSize
 
         func label(_ text: String, _ font: NSFont, _ color: NSColor, x: CGFloat, width: CGFloat) -> (NSTextField, NSColor) {
@@ -27,15 +30,17 @@ final class RowView: NSView {
         let force = state == .needsForce
         labels = [
             label(String(row.port), .monospacedDigitSystemFont(ofSize: size, weight: .regular), faint, x: 14, width: 48),
-            label(row.project ?? row.processName, .systemFont(ofSize: size, weight: isProject ? .medium : .regular), main,
-                  x: 66, width: isProject ? 138 : 240),
-            label(isProject ? (state == .stopping ? "stopping…" : row.processName) : "",
-                  .systemFont(ofSize: size - 1), faint, x: 210, width: force ? 14 : 72),
+            label(row.project ?? row.container ?? row.processName, .systemFont(ofSize: size, weight: isProject ? .medium : .regular),
+                  main, x: 66, width: hasProcess ? 176 : 290),
+            label(!hasProcess || force ? "" : state == .stopping ? "stopping…" : row.processName,
+                  .systemFont(ofSize: size - 1), faint, x: 248, width: 66),
+            label(isProject && !force ? Age.text(since: row.started, now: Date()) : "",
+                  .monospacedDigitSystemFont(ofSize: size - 1, weight: .regular), faint, x: 314, width: 32),
         ]
-        super.init(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        super.init(frame: NSRect(x: 0, y: 0, width: RowView.width, height: 24))
         autoresizingMask = .width
         labels.forEach { addSubview($0.field) }
-        labels[2].field.isHidden = force
+        labels[3].field.alignment = .right
 
         if isProject, state != .stopping {
             let button = NSButton(title: force ? "Force Quit" : "", target: self, action: #selector(stopClicked))
@@ -44,11 +49,11 @@ final class RowView: NSView {
                 button.font = .systemFont(ofSize: size - 1, weight: .medium)
                 button.contentTintColor = .systemRed
                 button.alignment = .right
-                button.frame = NSRect(x: 216, y: 2, width: 90, height: 20)
+                button.frame = NSRect(x: 264, y: 2, width: 100, height: 20)
             } else {
                 button.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?
                     .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-                button.frame = NSRect(x: 288, y: 2, width: 22, height: 20)
+                button.frame = NSRect(x: 348, y: 2, width: 22, height: 20)
             }
             button.autoresizingMask = .minXMargin
             let title = "\(force ? "Force quit" : "Stop") \(row.processName) on port \(row.port)"
@@ -60,7 +65,7 @@ final class RowView: NSView {
         toolTip = "Open \(row.url.absoluteString)"
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Port \(row.port), \(row.project ?? row.processName)")
+        setAccessibilityLabel("Port \(row.port), \(row.project ?? row.container ?? row.processName)")
         updateColors()
     }
 
@@ -83,4 +88,34 @@ final class RowView: NSView {
     }
     override func accessibilityPerformPress() -> Bool { open(); return true }
     @objc private func stopClicked() { stop() }
+}
+
+/// A section title with a button on the right that keeps the menu open.
+final class HeaderView: NSView {
+    private let run: (() -> Void)?
+
+    init(title: String, action: String, run: (() -> Void)?) {
+        self.run = run
+        super.init(frame: NSRect(x: 0, y: 0, width: RowView.width, height: 22))
+        autoresizingMask = .width
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        let label = NSTextField(labelWithString: title)
+        label.font = font
+        label.textColor = .secondaryLabelColor
+        label.frame = NSRect(x: 14, y: 3, width: 200, height: 15)
+        addSubview(label)
+        guard run != nil else { return }
+        let button = NSButton(title: action, target: self, action: #selector(clicked))
+        button.isBordered = false
+        button.font = font
+        button.contentTintColor = .controlAccentColor
+        button.alignment = .right
+        button.frame = NSRect(x: 264, y: 1, width: 100, height: 19)
+        button.autoresizingMask = .minXMargin
+        addSubview(button)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func clicked() { run?() }
 }

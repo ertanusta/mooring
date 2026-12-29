@@ -5,7 +5,7 @@ struct ProjectResolverTests {
     let home: String
 
     init() throws {
-        home = NSTemporaryDirectory() + "portly-" + UUID().uuidString
+        home = NSTemporaryDirectory() + "mooring-" + UUID().uuidString
         let fm = FileManager.default
         try fm.createDirectory(atPath: home + "/code/shop/.git", withIntermediateDirectories: true)
         try fm.createDirectory(atPath: home + "/code/shop/web/src", withIntermediateDirectories: true)

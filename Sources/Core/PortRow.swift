@@ -8,6 +8,14 @@ struct PortRow: Equatable {
     let processName: String
     /// The processes to signal. Workers are left out, because their parent stops them.
     let targets: [ProcessID]
+    let started: Date
+    /// "project · service" when a container is behind the port.
+    var container: String?
+
+    /// A project's server that has been running for more than 3 days.
+    func isForgotten(now: Date) -> Bool {
+        project != nil && processName != "claude" && now.timeIntervalSince(started) > 3 * 86_400
+    }
 
     var url: URL {
         let host = address.map { $0.contains(":") ? "[\($0)]" : $0 } ?? "localhost"
@@ -32,7 +40,8 @@ struct PortRow: Equatable {
             return PortRow(port: key.port,
                            address: members.contains { $0.address == nil } ? nil : members.compactMap(\.address).min(),
                            project: key.project, processName: key.name,
-                           targets: roots.sorted { $0.pid < $1.pid })
+                           targets: roots.sorted { $0.pid < $1.pid },
+                           started: Date(timeIntervalSince1970: Double(members.map(\.process.startTime).min()!) / 1_000_000))
         }.sorted {
             if ($0.project == nil) != ($1.project == nil) { return $0.project != nil }
             return ($0.port, $0.project ?? "", $0.processName) < ($1.port, $1.project ?? "", $1.processName)

@@ -1,7 +1,7 @@
 import AppKit
 import ServiceManagement
 
-/// The menu bar icon and its menu. Scans only when the menu opens, or while something is being stopped.
+/// The menu bar icon and its menu. Looks at ports only when the menu opens and while it is open.
 @MainActor
 final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -9,7 +9,6 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var shown: [Entry] = []
     private var stopper = Stopper()
     private var timer: Timer?
-    private var usageTimer: Timer?
     private var meter = UsageMeter()
     private var usage: [ProcessID: Usage] = [:]
 
@@ -33,24 +32,23 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === self.menu else { return } // "Other Ports" is filled together with the menu
         meter = UsageMeter()
         rebuild(with: scan())
         measureUsage()
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        watchIfStopping()
-        usageTimer?.invalidate()
-        usageTimer = every(1) { $0.measureUsage() }
-    }
-
-    /// Runs on the common modes, which include the one an open menu uses.
-    private func every(_ seconds: TimeInterval, _ action: @escaping @MainActor (PortMenu) -> Void) -> Timer {
-        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { if let self { action(self) } }
+        guard menu === self.menu else { return }
+        timer?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refresh()
+                self?.measureUsage()
+            }
         }
-        RunLoop.main.add(timer, forMode: .common)
-        return timer
+        RunLoop.main.add(timer, forMode: .common) // the common modes include the one an open menu uses
+        self.timer = timer
     }
 
     private func measureUsage() {
@@ -67,18 +65,17 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) { highlight(item) }
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) { highlight(item, in: menu) }
 
-    private func highlight(_ item: NSMenuItem?) {
+    private func highlight(_ item: NSMenuItem?, in menu: NSMenu) {
         for other in menu.items { (other.view as? RowView)?.highlighted = other === item }
     }
 
     func menuDidClose(_ menu: NSMenu) {
-        highlight(nil)
+        highlight(nil, in: menu)
+        guard menu === self.menu else { return }
         timer?.invalidate()
         timer = nil
-        usageTimer?.invalidate()
-        usageTimer = nil
     }
 
     private func scan() -> [Entry] {
@@ -91,7 +88,9 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rebuild(with entries: [Entry]) {
         shown = entries
         let projects = entries.filter { $0.row.project != nil }
-        let others = entries.filter { $0.row.project == nil }
+        let containers = entries.filter { $0.row.container != nil }
+        let others = entries.filter { $0.row.project == nil && $0.row.container == nil }
+        let highlighted = menu.items.lazy.compactMap { $0.view as? RowView }.first(where: \.highlighted)?.row
         statusItem.button?.title = projects.isEmpty ? "" : " \(projects.count)"
 
         menu.removeAllItems()
@@ -109,10 +108,23 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(header)
             forgotten.forEach { menu.addItem(item(for: $0)) }
         }
-        if !others.isEmpty { menu.addItem(.separator()) }
-        others.forEach { menu.addItem(item(for: $0)) }
+        if !containers.isEmpty { menu.addItem(.separator()) }
+        containers.forEach { menu.addItem(item(for: $0)) }
+        if let highlighted {
+            highlight(menu.items.first { ($0.view as? RowView)?.row.targets == highlighted.targets
+                && ($0.view as? RowView)?.row.port == highlighted.port }, in: menu)
+        }
 
         menu.addItem(.separator())
+        if !others.isEmpty {
+            let more = NSMenuItem(title: "Other Ports", action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            submenu.autoenablesItems = false
+            submenu.delegate = self
+            others.forEach { submenu.addItem(item(for: $0)) }
+            more.submenu = submenu
+            menu.addItem(more)
+        }
         let login = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -148,27 +160,20 @@ final class PortMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if !sent { NSSound.beep() }
         // Not now: rebuilding removes the button whose click is still being handled.
-        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { self.refresh() } }
+        // Then once more, because most servers are gone within a moment.
+        for delay in [0, 0.3] {
+            let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
     }
 
     private func refresh() {
         let entries = scan()
-        if entries != shown {
-            rebuild(with: entries)
-            showUsage()
-        }
-        watchIfStopping()
-    }
-
-    /// Looks again twice a second, only while the menu is open and a process is on its way out.
-    private func watchIfStopping() {
-        let stopping = shown.contains { $0.state != .running }
-        if stopping, timer == nil {
-            timer = every(0.5) { $0.refresh() }
-        } else if !stopping {
-            timer?.invalidate()
-            timer = nil
-        }
+        guard entries != shown else { return }
+        rebuild(with: entries)
+        showUsage()
     }
 
     @objc private func toggleLogin() {

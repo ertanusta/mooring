@@ -10,7 +10,7 @@
 - **Container names.** Ports from OrbStack or Docker Desktop show the container behind them, such as `shop · postgres`.
 - **Click a row** to open it in your browser.
 - **Click ✕** to stop the server. If it is still running after 3 seconds, you can force it to quit.
-- **System services and installed apps** are listed below the projects, without a ✕.
+- **System services and installed apps** are out of the way under "Other Ports", without a ✕.
 - **Light.** Native Swift and AppKit, no dependencies, about 15 MB of memory. It works when you open the menu, not in the background, so the number beside the icon is from the last time you opened it.
 
 It lists TCP ports of your own user's processes. macOS hides other users' processes, such as those run by root.

@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 NAME=Mooring
 ID=com.ertanusta.mooring
-VERSION=0.2.0
+VERSION=0.3.0
 
 app="dist/$NAME.app"
 rm -rf "$app"

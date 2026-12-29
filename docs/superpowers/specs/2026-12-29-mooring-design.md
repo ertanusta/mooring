@@ -29,3 +29,8 @@ What sets it apart: find the dev servers you forgot to stop.
 - Project rows show CPU (percent of one core) and memory (physical footprint, as in Activity Monitor), summed over the server and its descendants. A descendant that has its own row counts there instead.
 - Measured every second while the menu is open, never while it is closed. CPU appears after the first second, because it needs two measurements.
 - Services and containers do not show it: one process often stands behind many of those rows.
+
+## Only what you can act on (requested 2026-12-29)
+
+- Dimmed rows without a ✕ looked like closed ports. Services and installed apps moved to an "Other Ports" submenu; containers stay in the menu in the normal color.
+- While the menu is open, ports are scanned again every second, so a port that closes leaves the list.

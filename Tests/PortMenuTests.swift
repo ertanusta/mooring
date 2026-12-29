@@ -26,6 +26,7 @@ struct PortMenuTests {
     func show(_ rows: [PortRow]) {
         box.rows = rows
         ports.menuNeedsUpdate(ports.menu)
+        ports.menuWillOpen(ports.menu)
     }
 
     func texts(_ view: NSView?) -> [String] {
@@ -42,21 +43,54 @@ struct PortMenuTests {
         return done()
     }
 
-    @Test func showsProjectsThenForgottenThenServices() {
+    @Test func showsProjectsThenForgottenThenContainers() {
         show([row(3000), row(8010, project: "old", days: 50),
               row(5432, project: nil, name: "OrbStack", container: "shop · db"), row(7000, project: nil, name: "ControlCenter")])
         let lines = ports.menu.items.map { $0.isSeparatorItem ? ["-"] : $0.view.map(texts) ?? [$0.title] }
         #expect(lines == [["3000", "shop", "node", "now"], ["-"], ["Forgotten"], ["8010", "old", "node", "50d"], ["-"],
-                          ["5432", "shop · db", "OrbStack"], ["7000", "ControlCenter"], ["-"], ["Open at Login"], ["Quit"]])
+                          ["5432", "shop · db", "OrbStack"], ["-"], ["Other Ports"], ["Open at Login"], ["Quit"]])
         #expect(button(view(3000)) != nil)
         #expect(button(view(5432)) == nil)
-        #expect(button(view(7000)) == nil)
+
+        let others = ports.menu.items.first { $0.title == "Other Ports" }?.submenu
+        #expect(others?.items.map { texts($0.view) } == [["7000", "ControlCenter"]])
+        #expect(button(others?.items.first?.view) == nil)
     }
 
     @Test func saysSoWhenNothingIsListening() {
         show([])
         #expect(ports.menu.items.first?.title == "No projects are listening")
         #expect(header == nil)
+    }
+
+    @Test func hasNoSubmenuWithoutOtherPorts() {
+        show([row(3000)])
+        #expect(!ports.menu.items.contains { $0.title == "Other Ports" })
+    }
+
+    @Test func openingTheSubmenuKeepsTheMenuAsItIs() throws {
+        show([row(3000), row(7000, project: nil, name: "ControlCenter")])
+        let items = ports.menu.items
+        let others = try #require(items.first { $0.title == "Other Ports" }?.submenu)
+        ports.menuNeedsUpdate(others)
+        ports.menuWillOpen(others)
+        ports.menu(others, willHighlight: others.items[0])
+        #expect((others.items[0].view as? RowView)?.highlighted == true)
+        ports.menuDidClose(others)
+        #expect((others.items[0].view as? RowView)?.highlighted == false)
+        #expect(ports.menu.items == items)
+        box.rows = [row(3000)]
+        #expect(wait(3) { !ports.menu.items.contains { $0.title == "Other Ports" } }) // still being watched
+    }
+
+    @Test func aPortThatClosesLeavesTheOpenMenu() throws {
+        let (p, id) = try spawn("echo ok; while :; do sleep 0.1; done")
+        defer { cleanUp(p) }
+        show([row(3000, targets: [id]), row(3001)])
+        ports.menu(ports.menu, willHighlight: ports.menu.items[1])
+        cleanUp(p)
+        #expect(wait(3) { view(3000) == nil })
+        #expect((view(3001) as? RowView)?.highlighted == true) // the pointer has not moved
     }
 
     @Test func highlightsOneRowAtATime() {
@@ -111,7 +145,6 @@ struct PortMenuTests {
         let (p, id) = try spawn("echo ok; while :; do :; done")
         defer { cleanUp(p) }
         show([row(3000, targets: [id])])
-        ports.menuWillOpen(ports.menu)
         #expect(texts(view(3000)).contains { $0.hasSuffix(" MB") })
         #expect(!texts(view(3000)).contains { $0.hasSuffix("%") })
         #expect(wait { texts(view(3000)).contains { $0.hasSuffix("%") && $0 != "0%" } })

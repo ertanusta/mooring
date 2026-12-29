@@ -37,7 +37,7 @@ final class RowView: NSView {
             field.frame = NSRect(x: x, y: 3, width: width, height: 18)
             return (field, color)
         }
-        let main: NSColor = isProject ? .labelColor : .secondaryLabelColor
+        let main = NSColor.labelColor
         let faint = NSColor.secondaryLabelColor
         let force = state == .needsForce
         labels = [
